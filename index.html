@@ -46,6 +46,9 @@ header,main,footer{position:relative}
 .playing{touch-action:pan-y pinch-zoom}
 .playing main,.playing #hint{-webkit-user-select:none;user-select:none}
 .playing footer{border-top:1px solid #D2D2CC}
+.button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.playing .button{transition:background .14s,color .14s,width .6s var(--ease),padding .6s var(--ease)}
+.button.count{padding:0;font:500 24px/1 Poppins,sans-serif}
 .won .button{background:var(--acid);color:var(--ink)}
 .won .button:hover{background:var(--ink);color:#fff}
 @media(min-width:721px){footer{display:grid;grid-template-columns:1fr auto 1fr}footer>:last-child{text-align:right}}
@@ -66,7 +69,8 @@ header,main,footer{position:relative}
 </main>
 <footer><a href="mailto:chris@thenowmachine.com">chris@thenowmachine.com</a><span id="hint" aria-hidden="true"></span><span>Willemstad, Curaçao</span></footer>
 <script>
-/* Catch the viewers. After a 3, 2, 1 countdown dots fall, the yellow bar catches them,
+/* Catch the viewers. The button counts down 3, 2, 1 and opens into "Get in touch"
+   (it links to the email address the whole time). Then dots fall, the yellow bar catches them,
    and each catch highlights the next three characters of "paying clients." Without JavaScript, or when the visitor
    prefers reduced motion, the page simply shows the finished highlight. */
 {
@@ -91,7 +95,7 @@ if(ctx&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     const d=Math.min(devicePixelRatio||1,2),old=W;
     W=innerWidth;H=innerHeight;
     canvas.width=W*d;canvas.height=H*d;ctx.setTransform(d,0,0,d,0,0);
-    barW=Math.max(84,Math.min(150,W*.12));
+    barW=Math.max(104,Math.min(200,W*.15));
     barX=old?barX*W/old:W/2;target=barX;
   }
   // How much of the highlight (0 to 1) covers the first n groups of characters
@@ -103,6 +107,33 @@ if(ctx&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     return (g.getBoundingClientRect().right-m.left)/m.width;
   }
   const clampX=x=>Math.max(barW/2+8,Math.min(W-barW/2-8,x));
+
+  // The button starts as a round counter and opens into its normal shape at zero
+  const label=button.textContent,face=document.createElement('span');
+  let shown=0,full,round;
+  button.setAttribute('aria-label','Get in touch');
+  round=button.offsetHeight;
+  button.replaceChildren(face);
+  button.classList.add('count');
+  button.style.width=button.style.height=round+'px';
+  function tick(n){
+    if(n===shown)return;
+    shown=n;
+    if(n>0){
+      face.textContent=n;
+      face.animate([{opacity:0,transform:'scale(1.5)'},{opacity:1,transform:'none'}],{duration:260,easing:'ease-out'});
+    }else{
+      face.textContent=label;
+      button.style.transition='none';                       // measure the open button
+      button.classList.remove('count');button.style.width='';
+      full=button.offsetWidth;
+      button.classList.add('count');button.style.width=round+'px';
+      button.offsetWidth;button.style.transition='';        // then animate to it
+      button.classList.remove('count');button.style.width=full+'px';
+      face.animate([{opacity:0},{opacity:0,offset:.35},{opacity:1}],{duration:600});
+      setTimeout(()=>{button.style.width=button.style.height=''},700);
+    }
+  }
 
   function input(x){target=clampX(x);lastInput=performance.now()}
   addEventListener('pointermove',e=>input(e.clientX));
@@ -127,17 +158,10 @@ if(ctx&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     const barY=floor-12;
     ctx.clearRect(0,0,W,H);
 
-    // Countdown, between the button and the bar
+    // Countdown, inside the button
     if(count>0){
-      const n=Math.ceil(count/COUNT),t=1-(count/COUNT-(n-1)); // t runs 0 to 1 within each number
-      const top=button.getBoundingClientRect().bottom,px=Math.min(88,(barY-top)*.6);
-      ctx.save();
-      ctx.globalAlpha=Math.min(1,t*6,(1-t)*4);
-      ctx.translate(W/2,(top+barY)/2);ctx.scale(1.25-.25*Math.min(1,t*4),1.25-.25*Math.min(1,t*4));
-      ctx.font='500 '+px+'px Poppins,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.fillStyle=INK;ctx.fillText(n,0,px*.06);
-      ctx.restore();
       count-=dt;
+      tick(Math.ceil(count/COUNT));
     }
 
     // New viewers: slower while the bar is playing by itself
@@ -145,7 +169,7 @@ if(ctx&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     if(!won&&nextDot<0){
       nextDot=(auto?2100:1600)*(.8+Math.random()*.4);
       const reach=Math.min(W*.46,620);
-      dots.push({x:W/2+(Math.random()*2-1)*(reach-barW/4),y:-10,r:4+Math.random()*2.5,v:(H/(auto?3400:2900))*(.85+Math.random()*.3),s:Math.random()*6});
+      dots.push({x:W/2+(Math.random()*2-1)*(reach-barW/4),y:-10,r:4+Math.random()*2.5,v:(H/(auto?3900:3600))*(.85+Math.random()*.3),s:Math.random()*6});
     }
 
     // The bar follows the visitor, or the lowest dot when nobody is playing
@@ -160,6 +184,9 @@ if(ctx&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     for(const d of dots){
       const before=d.y;
       d.y+=d.v*dt;d.x+=Math.sin(now/700+d.s)*.012*dt;
+      // Dots lean toward the bar on the last part of the way down
+      const near=(d.y/barY-.5)*2;
+      if(!won&&!d.missed&&near>0&&Math.abs(barX-d.x)<barW*2)d.x+=(barX-d.x)*(1-Math.exp(-dt*near/300));
       if(!won&&!d.missed&&before<=barY&&d.y+d.r>=barY){
         if(Math.abs(d.x-barX)<barW/2+d.r){
           d.gone=true;dip=4;
