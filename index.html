@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Now Machine</title>
-<meta name="claude:search" content="One-screen website for The Now Machine, which helps coaches and experts turn YouTube into paying clients. A large centered headline on a pale background with an email button, and a small game: after a 3, 2, 1 countdown dots fall, the visitor catches them with a yellow bar, and each catch fills in the headline highlight. Also a landing page or holding page.">
+<meta name="claude:search" content="One-screen website for The Now Machine, which helps coaches and experts turn YouTube into paying clients. A large centered headline on a pale background with an email button, and a small game: after a 3, 2, 1 countdown dots fall, the visitor catches them in a yellow funnel above the headline, and each catch fills in the headline highlight. Also a landing page or holding page.">
 <meta name="description" content="The Now Machine helps coaches and experts turn YouTube into paying clients.">
 <meta property="og:title" content="The Now Machine">
 <meta property="og:description" content="We help coaches and experts turn YouTube into paying clients.">
@@ -45,10 +45,7 @@ header,main,footer{position:relative}
 #hint{transition:opacity .4s}
 .playing{touch-action:pan-y pinch-zoom}
 .playing main,.playing #hint{-webkit-user-select:none;user-select:none}
-.playing footer{border-top:1px solid #D2D2CC}
-.button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
-.playing .button{transition:background .14s,color .14s,width .6s var(--ease),padding .6s var(--ease)}
-.button.count{padding:0;font:500 24px/1 Poppins,sans-serif}
+.playing main{justify-content:flex-end;padding-bottom:clamp(20px,9vh,110px);transition:transform 1s var(--ease)}
 .won .button{background:var(--acid);color:var(--ink)}
 .won .button:hover{background:var(--ink);color:#fff}
 @media(min-width:721px){footer{display:grid;grid-template-columns:1fr auto 1fr}footer>:last-child{text-align:right}}
@@ -69,34 +66,41 @@ header,main,footer{position:relative}
 </main>
 <footer><a href="mailto:chris@thenowmachine.com">chris@thenowmachine.com</a><span id="hint" aria-hidden="true"></span><span>Willemstad, Curaçao</span></footer>
 <script>
-/* Catch the viewers. The button counts down 3, 2, 1 and opens into "Get in touch"
-   (it links to the email address the whole time). Then dots fall, the yellow bar catches them,
-   and each catch highlights the next three characters of "paying clients." Without JavaScript, or when the visitor
-   prefers reduced motion, the page simply shows the finished highlight. */
+/* The funnel. After a 3, 2, 1 countdown, dots (viewers) fall. The visitor moves the
+   funnel to catch them, they come out yellow, and each one highlights the next three
+   characters of "paying clients." Without JavaScript, or when the visitor prefers
+   reduced motion, the page simply shows the finished highlight. */
 {
 const STEP=3;             // characters highlighted per catch
 const COUNT=900;          // ms per countdown number
-const IDLE=6000;          // ms without input before the bar plays by itself again
+const IDLE=6000;          // ms without input before the funnel plays by itself again
 const INK='#0D0D0D',GREY='#8C8C86',ACID='#F6EA72';
 const root=document.documentElement,canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
-const mark=document.querySelector('.mark'),footer=document.querySelector('footer'),hint=document.getElementById('hint'),button=document.querySelector('.button');
+const main=document.querySelector('main'),eyebrow=document.querySelector('.eyebrow'),button=document.querySelector('.button');
+const mark=document.querySelector('.mark'),hint=document.getElementById('hint');
 const letters=mark.firstChild,GOAL=Math.ceil(letters.length/STEP);
 
 if(ctx&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
   const touch=matchMedia('(pointer:coarse)').matches;
-  let W,H,floor,barW,barX,target,dots=[],flying=[],caught=0,landed=0,won=false,barOut=0,dip=0;
-  let last=0,nextDot=100,lastInput=-Infinity,keys=0,count=3*COUNT;
+  let W,H,fx,target,dots=[],caught=0,landed=0,won=false,out=0,dip=0,count=3*COUNT;
+  let last=0,nextDot=100,lastInput=-Infinity,keys=0;
+  const f={};             // funnel: top, height, half widths of mouth and spout, cone height
 
   root.classList.add('playing');
   mark.style.setProperty('--fill',0);
-  hint.textContent=touch?'Drag to catch the viewers':'Move to catch the viewers';
+  hint.textContent=(touch?'Drag':'Move')+' to funnel the viewers';
 
   function size(){
     const d=Math.min(devicePixelRatio||1,2),old=W;
     W=innerWidth;H=innerHeight;
     canvas.width=W*d;canvas.height=H*d;ctx.setTransform(d,0,0,d,0,0);
-    barW=Math.max(104,Math.min(200,W*.15));
-    barX=old?barX*W/old:W/2;target=barX;
+    if(!won){
+      const text=eyebrow.getBoundingClientRect().top;
+      f.h=Math.max(56,Math.min(130,text*.32));
+      f.top=text-f.h-14;f.cone=f.h*.62;
+      f.mouth=Math.max(52,Math.min(88,W*.065));f.spout=Math.max(9,f.h*.1);
+    }
+    fx=old?fx*W/old:W/2;target=fx;
   }
   // How much of the highlight (0 to 1) covers the first n groups of characters
   function fillAt(n){
@@ -106,34 +110,7 @@ if(ctx&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     g.setStart(letters,0);g.setEnd(letters,n*STEP);
     return (g.getBoundingClientRect().right-m.left)/m.width;
   }
-  const clampX=x=>Math.max(barW/2+8,Math.min(W-barW/2-8,x));
-
-  // The button starts as a round counter and opens into its normal shape at zero
-  const label=button.textContent,face=document.createElement('span');
-  let shown=0,full,round;
-  button.setAttribute('aria-label','Get in touch');
-  round=button.offsetHeight;
-  button.replaceChildren(face);
-  button.classList.add('count');
-  button.style.width=button.style.height=round+'px';
-  function tick(n){
-    if(n===shown)return;
-    shown=n;
-    if(n>0){
-      face.textContent=n;
-      face.animate([{opacity:0,transform:'scale(1.5)'},{opacity:1,transform:'none'}],{duration:260,easing:'ease-out'});
-    }else{
-      face.textContent=label;
-      button.style.transition='none';                       // measure the open button
-      button.classList.remove('count');button.style.width='';
-      full=button.offsetWidth;
-      button.classList.add('count');button.style.width=round+'px';
-      button.offsetWidth;button.style.transition='';        // then animate to it
-      button.classList.remove('count');button.style.width=full+'px';
-      face.animate([{opacity:0},{opacity:0,offset:.35},{opacity:1}],{duration:600});
-      setTimeout(()=>{button.style.width=button.style.height=''},700);
-    }
-  }
+  const clampX=x=>Math.max(f.mouth+8,Math.min(W-f.mouth-8,x));
 
   function input(x){target=clampX(x);lastInput=performance.now()}
   addEventListener('pointermove',e=>input(e.clientX));
@@ -142,84 +119,91 @@ if(ctx&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
   addEventListener('keyup',e=>{if(e.key.startsWith('Arrow'))keys=0});
   addEventListener('blur',()=>keys=0);
   addEventListener('resize',size);
+  if(document.fonts)document.fonts.ready.then(size);
 
+  // Funnel goes, and the text settles into the middle of the page
   function finish(){
     won=true;root.classList.add('won');
+    const m=main.getBoundingClientRect(),a=eyebrow.getBoundingClientRect().top,b=button.getBoundingClientRect().bottom;
+    setTimeout(()=>{main.style.transform='translateY('+Math.min(0,(m.top+m.bottom)/2-(a+b)/2)+'px)'},350);
     hint.style.opacity=0;
     setTimeout(()=>{hint.textContent="That's what we do.";hint.style.opacity=1},400);
   }
 
-  function dot(x,y,r,fill){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=fill;ctx.fill()}
+  function dot(x,y,r,fill,alpha=1){ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=fill;ctx.fill();ctx.globalAlpha=1}
+  function drawFunnel(){
+    const y=f.top+dip-out*30;
+    ctx.globalAlpha=1-out;
+    ctx.beginPath();
+    ctx.moveTo(fx-f.mouth,y);ctx.lineTo(fx+f.mouth,y);
+    ctx.lineTo(fx+f.spout,y+f.cone);ctx.lineTo(fx+f.spout,y+f.h);
+    ctx.lineTo(fx-f.spout,y+f.h);ctx.lineTo(fx-f.spout,y+f.cone);
+    ctx.closePath();
+    ctx.lineJoin='round';ctx.lineWidth=1.5;ctx.strokeStyle=INK;ctx.fillStyle=ACID;ctx.fill();ctx.stroke();
+    ctx.globalAlpha=1;
+  }
 
   function frame(now){
     const dt=Math.min(40,now-last||16);last=now;
     const auto=now-lastInput>IDLE;
-    floor=footer.getBoundingClientRect().top;
-    const barY=floor-12;
     ctx.clearRect(0,0,W,H);
 
-    // Countdown, inside the button
+    // Countdown, above the funnel
     if(count>0){
+      const n=Math.ceil(count/COUNT),t=1-(count/COUNT-(n-1)),z=1.25-.25*Math.min(1,t*4),px=Math.min(88,f.top*.5);
+      ctx.save();
+      ctx.globalAlpha=Math.min(1,t*6,(1-t)*4);
+      ctx.translate(W/2,f.top*.56);ctx.scale(z,z);
+      ctx.font='500 '+px+'px Poppins,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle=INK;ctx.fillText(n,0,px*.06);
+      ctx.restore();
       count-=dt;
-      tick(Math.ceil(count/COUNT));
+    }else if(!won&&(nextDot-=dt)<0){
+      nextDot=(auto?2000:1500)*(.8+Math.random()*.4);
+      const reach=Math.min(W/2-f.mouth*.6,460);
+      dots.push({x:W/2+(Math.random()*2-1)*reach,y:-10,r:Math.min(f.spout-3,5+Math.random()*2),v:f.top/2100*(.9+Math.random()*.2),in:0,fly:0});
     }
 
-    // New viewers: slower while the bar is playing by itself
-    if(count<=0)nextDot-=dt;
-    if(!won&&nextDot<0){
-      nextDot=(auto?2100:1600)*(.8+Math.random()*.4);
-      const reach=Math.min(W*.46,620);
-      dots.push({x:W/2+(Math.random()*2-1)*(reach-barW/4),y:-10,r:4+Math.random()*2.5,v:(H/(auto?3900:3600))*(.85+Math.random()*.3),s:Math.random()*6});
-    }
-
-    // The bar follows the visitor, or the lowest dot when nobody is playing
+    // The funnel follows the visitor, or the lowest free dot when nobody is playing
     if(keys)input(target+keys*dt*.9);
     else if(auto&&!won){
-      const next=dots.filter(d=>!d.missed).sort((a,b)=>b.y-a.y)[0];
+      const next=dots.filter(d=>!d.in&&!d.missed).sort((a,b)=>b.y-a.y)[0];
       if(next)target=clampX(next.x);
     }
-    barX+=(target-barX)*(1-Math.exp(-dt/(auto?260:45)));
+    fx+=(target-fx)*(1-Math.exp(-dt/(auto?240:45)));
     dip*=Math.exp(-dt/90);
+    if(won)out=Math.min(1,out+dt/500);
+    if(out<1)drawFunnel();
 
     for(const d of dots){
-      const before=d.y;
-      d.y+=d.v*dt;d.x+=Math.sin(now/700+d.s)*.012*dt;
-      // Dots lean toward the bar on the last part of the way down
-      const near=(d.y/barY-.5)*2;
-      if(!won&&!d.missed&&near>0&&Math.abs(barX-d.x)<barW*2)d.x+=(barX-d.x)*(1-Math.exp(-dt*near/300));
-      if(!won&&!d.missed&&before<=barY&&d.y+d.r>=barY){
-        if(Math.abs(d.x-barX)<barW/2+d.r){
-          d.gone=true;dip=4;
-          if(caught<GOAL){caught++;flying.push({x:d.x,y:barY,r:d.r,t:0,n:caught})}
-        }else if(d.y>barY+6)d.missed=true;
+      if(d.fly){                                   // out of the spout, yellow, into the highlight
+        d.fly=Math.min(1,d.fly+dt/620);
+        const m=mark.getBoundingClientRect(),t=d.fly;
+        const tx=m.left+m.width*(fillAt(d.n-1)+fillAt(d.n))/2,ty=m.top+m.height*.55;
+        const x=d.x+(tx-d.x)*t*t*(3-2*t),y=d.y+(ty-d.y)*(t*.45+t*t*.55);
+        dot(x,y,d.r+1.5,INK);dot(x,y,d.r,ACID);
+        if(t===1){d.gone=true;landed++;mark.style.setProperty('--fill',fillAt(landed));if(landed===GOAL)finish()}
+      }else if(d.in){                              // sliding down inside the funnel
+        d.in=Math.min(1,d.in+dt/520);
+        const t=d.in*d.in*.6+d.in*.4,dy=t*f.h;
+        const half=dy<f.cone?f.mouth+(f.spout-f.mouth)*dy/f.cone:f.spout;
+        const x=fx+d.side*Math.max(0,half-d.r-1),y=f.top+dip+dy;
+        dot(x,y,d.r,INK);
+        if(d.in===1){d.fly=.001;d.x=x;d.y=y}
+      }else{                                       // falling
+        const before=d.y;d.y+=d.v*dt;
+        if(!won&&!d.missed&&before<=f.top&&d.y>f.top){
+          if(Math.abs(d.x-fx)<f.mouth+d.r*.5&&caught<GOAL){
+            d.in=.001;d.n=++caught;d.side=Math.max(-1,Math.min(1,(d.x-fx)/f.mouth));dip=5;
+          }else d.missed=true;
+        }
+        const fade=d.missed?1-(d.y-f.top)/f.h:won?1-out:1;
+        if(fade<=0)d.gone=true;else if(!d.in)dot(d.x,d.y,d.r,won?ACID:GREY,fade);
       }
-      if(d.y>floor)d.gone=true;
-      if(!d.gone)dot(d.x,d.y,d.r,won?ACID:GREY);
     }
     dots=dots.filter(d=>!d.gone);
 
-    // Caught viewers turn yellow and fly into the highlight
-    if(flying.length){
-      const m=mark.getBoundingClientRect();
-      for(const f of flying){
-        f.t=Math.min(1,f.t+dt/650);
-        const e=f.t<.5?2*f.t*f.t:1-Math.pow(-2*f.t+2,2)/2;
-        const tx=m.left+m.width*(fillAt(f.n-1)+fillAt(f.n))/2,ty=m.top+m.height*.55;
-        const x=f.x+(tx-f.x)*e,y=f.y+(ty-f.y)*e-Math.sin(f.t*Math.PI)*30;
-        dot(x,y,f.r+2.5,INK);dot(x,y,f.r+1,ACID);
-        if(f.t===1){landed++;mark.style.setProperty('--fill',fillAt(landed));if(landed===GOAL)finish()}
-      }
-      flying=flying.filter(f=>f.t<1);
-    }
-
-    // The bar slides away once the highlight is full
-    if(won)barOut=Math.min(1,barOut+dt/600);
-    if(barOut<1){
-      const w=barW*(1-barOut);
-      ctx.fillStyle=INK;ctx.fillRect(barX-w/2,barY+dip,w,12-dip);
-      ctx.fillStyle=ACID;ctx.fillRect(barX-w/2+(w>4?1.5:0),barY+dip+1.5,Math.max(0,w-3),Math.max(0,9-dip));
-    }
-    if(!won||dots.length||barOut<1)requestAnimationFrame(frame);
+    if(!won||out<1||dots.length)requestAnimationFrame(frame);
     else ctx.clearRect(0,0,W,H);
   }
   size();
